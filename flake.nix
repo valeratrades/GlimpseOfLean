@@ -1,17 +1,17 @@
 {
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-    flake-parts.url = "github:hercules-ci/flake-parts";
-    lean4-nix.url = "github:lenianiva/lean4-nix";
+    v_flakes.url = "github:valeratrades/v_flakes?ref=v1.6";
+    lean4-nix.url = "github:lenianiva/lean4-nix/ecaa70749083e6a0e6e0814c6a66b7561754b6db"; # 2026-01-10
+    lean4-nix.inputs.nixpkgs.follows = "v_flakes/nixpkgs";
+    lean4-nix.inputs.flake-parts.follows = "v_flakes/flake-parts";
   };
 
   outputs = inputs @ {
-    nixpkgs,
-    flake-parts,
+    v_flakes,
     lean4-nix,
     ...
   }:
-    flake-parts.lib.mkFlake {inherit inputs;} {
+    v_flakes.flake-parts.lib.mkFlake {inherit inputs;} {
       systems = [
         "aarch64-darwin"
         "aarch64-linux"
@@ -23,8 +23,13 @@
         system,
         pkgs,
         ...
-      }: {
-        _module.args.pkgs = import nixpkgs {
+      }: let
+        github = v_flakes.github {
+          inherit pkgs;
+          syncFork = true;
+        };
+      in {
+        _module.args.pkgs = import v_flakes.default_nixpkgs {
           inherit system;
           overlays = [(lean4-nix.readToolchainFile ./lean-toolchain)];
         };
@@ -38,6 +43,8 @@
 
         devShells.default = pkgs.mkShell {
           packages = with pkgs.lean; [lean-all];
+          # not `utils.combine`: that mandates a rust toolchain, and this repo has none
+          shellHook = v_flakes.utils.unwrapShellHook github.shellHook;
         };
       };
     };
